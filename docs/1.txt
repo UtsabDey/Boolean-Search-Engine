@@ -1,0 +1,2 @@
+Python is a popular programming language.
+It is used for web development and data science.

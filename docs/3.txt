@@ -1,0 +1,2 @@
+Information retrieval is the process of finding useful data from large collections.
+Search engines use inverted index to find documents quickly.

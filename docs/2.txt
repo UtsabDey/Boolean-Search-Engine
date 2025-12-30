@@ -1,0 +1,2 @@
+Laravel is a backend framework but Python can also build servers.
+Python is easy to learn.

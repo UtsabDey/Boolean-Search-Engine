@@ -1,0 +1,2 @@
+A crawler collects web pages and stores them for indexing.
+A trie helps in wildcard and prefix searching.

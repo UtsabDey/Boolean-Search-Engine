@@ -1,0 +1,2 @@
+Python programming is great for beginners.
+Python is widely used in automation, AI and backend development.

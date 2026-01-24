@@ -1,2 +1,1 @@
-Laravel is a backend framework but Python can also build servers.
-Python is easy to learn.
+Laravel is a popular PHP web framework designed for building modern web applications. While Laravel is powerful for backend development, many developers prefer Python for its versatility. Python can also be used to build robust server-side applications using frameworks like Django and FastAPI.

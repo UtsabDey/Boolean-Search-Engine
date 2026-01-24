@@ -1,2 +1,1 @@
-Python is a popular programming language.
-It is used for web development and data science.
+Python is a high-level, interpreted programming language known for its readability and simplicity. It is widely used in web development, data science, artificial intelligence, machine learning, automation, and scientific computing. Python has a large community and rich ecosystem of libraries such as NumPy, Pandas, Django, and Flask.

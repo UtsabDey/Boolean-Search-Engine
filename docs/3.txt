@@ -1,2 +1,1 @@
-Information retrieval is the process of finding useful data from large collections.
-Search engines use inverted index to find documents quickly.
+Information retrieval is the science of searching for documents, information, or metadata from large collections. Modern search engines such as Google heavily rely on inverted indexes, ranking algorithms like TF-IDF and BM25, and sophisticated query processing techniques to deliver relevant results to users.

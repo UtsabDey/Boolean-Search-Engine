@@ -1,2 +1,1 @@
-A crawler collects web pages and stores them for indexing.
-A trie helps in wildcard and prefix searching.
+A web crawler is a program that systematically browses the internet and collects web pages for later processing. Crawlers are essential for building search engines. Data structures like Trie are very useful for efficient wildcard queries, while inverted indexes enable fast document retrieval.

@@ -103,12 +103,11 @@ class BooleanIR:
             self.trie.insert(term)
 
     def get_idf(self, term):
-        if term not in self.index:
-            return 0
-        df = self.index[term].length
+        df = self.index[term].length if term in self.index else 0
         if df == 0:
             return 0
-        return math.log((self.total_docs + 1) / (df + 1)) + 1  # smoothed IDF
+        # Standard smoothed IDF (very common variant)
+        return math.log((self.total_docs + 1) / (df + 1))
 
     def tf_idf_score(self, doc_id, terms):
         if doc_id not in self.doc_lengths or self.doc_lengths[doc_id] == 0:
@@ -124,7 +123,7 @@ class BooleanIR:
             posting = self.index[term]
             if doc_id not in posting.to_list():
                 continue
-            tf = posting.get_positions(doc_id).__len__() / doc_len
+            tf = len(posting.get_positions(doc_id)) / doc_len
             idf = self.get_idf(term)
             score += tf * idf
         
@@ -141,7 +140,6 @@ class BooleanIR:
     def intersect(self, list1, list2):
         """Optimized intersection (merge) of two sorted posting lists"""
         result = []
-        i = j = 0
         p1 = list1.head
         p2 = list2.head
         
@@ -163,61 +161,93 @@ class BooleanIR:
         if term1 not in self.index or term2 not in self.index:
             return []
         
-        list1 = self.index[term1]
-        list2 = self.index[term2]
-        
-        return self.intersect(list1, list2)
+        return self.intersect(self.index[term1], self.index[term2])
 
     def boolean_or(self, term1, term2):
         term1 = self.simple_stem(term1.lower())
         term2 = self.simple_stem(term2.lower())
         
-        docs1 = self.index.get(term1, LinkedList()).to_list()
-        docs2 = self.index.get(term2, LinkedList()).to_list()
+        list1 = self.index.get(term1, LinkedList())
+        list2 = self.index.get(term2, LinkedList())
         
-        return sorted(set(docs1 + docs2))
+        result = []
+        p1 = list1.head
+        p2 = list2.head
+        
+        while p1 or p2:
+            if not p1:
+                result.append(p2.doc_id)
+                p2 = p2.next
+            elif not p2:
+                result.append(p1.doc_id)
+                p1 = p1.next
+            elif p1.doc_id < p2.doc_id:
+                result.append(p1.doc_id)
+                p1 = p1.next
+            elif p1.doc_id > p2.doc_id:
+                result.append(p2.doc_id)
+                p2 = p2.next
+            else:
+                result.append(p1.doc_id)
+                p1 = p1.next
+                p2 = p2.next
+        return result
 
     def wildcard_search(self, pattern):
-        # Very basic prefix wildcard for now (e.g. "py*")
         if pattern.endswith('*'):
             prefix = pattern[:-1]
             return self.trie.prefix_search(prefix)
         return []
 
     def phrase_search(self, phrase):
-        # Normalize phrase exactly like documents
         terms = self.normalize(phrase)
-
         if len(terms) < 2:
             return []
 
-        # Step 1: intersect posting lists (candidate documents)
-        candidates = self.index.get(terms[0], LinkedList())
+        # Candidate documents (contain all terms)
+        candidates = self.index.get(terms[0], LinkedList()).to_list()
         for t in terms[1:]:
             if t not in self.index:
                 return []
-            candidates = self.intersect(candidates, self.index[t])
+            list2 = self.index[t].to_list()
+            candidates = [d for d in candidates if d in list2]
             if not candidates:
                 return []
 
-        # Step 2: check positional ordering
         result = []
+        MAX_GAP = 6   # allow small gaps due to stopword/stemming removal
+
         for doc_id in candidates:
-            positions_lists = [
-                self.index[t].get_positions(doc_id) for t in terms
-            ]
-
-            for start_pos in positions_lists[0]:
-                match = True
+            pos_lists = [sorted(self.index[t].get_positions(doc_id)) for t in terms]
+            
+            # Try to find increasing sequence with limited gaps
+            ptr = [0] * len(terms)
+            while ptr[0] < len(pos_lists[0]):
+                current = pos_lists[0][ptr[0]]
+                valid = True
+                
                 for i in range(1, len(terms)):
-                    if (start_pos + i) not in positions_lists[i]:
-                        match = False
+                    while ptr[i] < len(pos_lists[i]) and pos_lists[i][ptr[i]] < current + 1:
+                        ptr[i] += 1
+                    
+                    if ptr[i] >= len(pos_lists[i]):
+                        valid = False
                         break
-                if match:
+                    
+                    next_p = pos_lists[i][ptr[i]]
+                    if next_p - current > MAX_GAP:
+                        valid = False
+                        break
+                    
+                    current = next_p
+                
+                if valid:
                     result.append(doc_id)
-                    break
+                    break  # one match per document
+                
+                ptr[0] += 1
 
-        return result
+        return list(set(result))
 
 
 # ────────────────────────────────────────────────
@@ -236,9 +266,10 @@ if __name__ == "__main__":
     print("Examples:")
     print("  python and data")
     print("  python or laravel")
-    print("  py*          (wildcard)")
-    print("  python is    (phrase)")
-    print("  exit         to quit\n")
+    print("  python and data science")
+    print("  py*               (wildcard)")
+    print("  python is         (phrase)")
+    print("  exit              to quit\n")
 
     while True:
         query = input("Query > ").strip()
@@ -248,42 +279,42 @@ if __name__ == "__main__":
         query_lower = query.lower()
 
         if '*' in query:
-            results = engine.wildcard_search(query.replace(" ", ""))
+            pattern = query.replace(" ", "")
+            results = engine.wildcard_search(pattern)
             print("Wildcard matches:", results)
             continue
 
-        if " " in query and not (" and " in query_lower or " or " in query_lower):
-            # treat as phrase
-            docs = engine.phrase_search(query)
-            print(f"Phrase '{query}' found in documents:", docs)
-            ranked = engine.rank_documents(docs, query.split())
-            print("Ranked:", ranked)
-            continue
+        # Improved splitting: split on ' and ' or ' or '
+        parts = re.split(r'\s+(and|or)\s+', query_lower)
 
-        # Boolean query (very naive parser)
-        parts = query_lower.split()
-        if "and" in parts:
-            idx = parts.index("and")
-            term1 = " ".join(parts[:idx])
-            term2 = " ".join(parts[idx+1:])
-            docs = engine.boolean_and(term1, term2)
-            op = "AND"
-        elif "or" in parts:
-            idx = parts.index("or")
-            term1 = " ".join(parts[:idx])
-            term2 = " ".join(parts[idx+1:])
-            docs = engine.boolean_or(term1, term2)
-            op = "OR"
+        if len(parts) >= 3 and parts[1] in ('and', 'or'):
+            term1 = parts[0].strip()
+            op = parts[1]
+            term2 = parts[2].strip()
+
+            if op == 'and':
+                docs = engine.boolean_and(term1, term2)
+                op_label = "AND"
+            else:
+                docs = engine.boolean_or(term1, term2)
+                op_label = "OR"
         else:
-            # single term
-            term = engine.simple_stem(query_lower)
-            docs = engine.index.get(term, LinkedList()).to_list()
-            op = "TERM"
+            # Treat as phrase or single term
+            docs = engine.phrase_search(query)
+            if docs:
+                op_label = "PHRASE"
+            else:
+                # fallback to single term
+                term = engine.simple_stem(query_lower)
+                docs = engine.index.get(term, LinkedList()).to_list()
+                op_label = "TERM"
 
-        print(f"Documents ({op}):", docs)
+        print(f"Documents ({op_label}): {docs}")
 
         if docs:
-            ranked = engine.rank_documents(docs, query.split())
+            # Use normalized query terms for ranking
+            rank_terms = engine.normalize(query)
+            ranked = engine.rank_documents(docs, rank_terms)
             print("\nRanked results (TF-IDF):")
             for doc_id, fname, score in ranked:
                 print(f"  {doc_id} | {fname:<20} | score: {score:.4f}")
